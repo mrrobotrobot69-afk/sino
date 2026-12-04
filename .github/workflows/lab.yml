@@ -1,6 +1,10 @@
 name: lab
 on:
   workflow_dispatch:
+    inputs:
+      PROXY_URL:
+        required: false
+        default: ""
 jobs:
   t:
     runs-on: ubuntu-latest

@@ -5,6 +5,10 @@ H = {"User-Agent": "sino/1.0", "Accept": "application/json"}
 CHAT = os.environ["TG_CHAT"]
 
 
+def log(m):
+    print(m, flush=True)
+
+
 def tg(t):
     d = json.dumps({"chat_id": CHAT, "text": t}).encode()
     urllib.request.urlopen(urllib.request.Request(
@@ -16,9 +20,12 @@ def get(p, params=None, tout=35):
     u = CORE + p + (("?" + urllib.parse.urlencode(params)) if params else "")
     for tent in range(2):
         try:
-            return json.loads(urllib.request.urlopen(
-                urllib.request.Request(u, headers=H), timeout=tout).read().decode())
-        except Exception:
+            r = urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=tout)
+            body = r.read().decode()
+            log("GET %s -> %d (%db)" % (u[:110], r.status, len(body)))
+            return json.loads(body)
+        except urllib.error.HTTPError as e:
+            log("HTTP %d em %s" % (e.code, u[:110]))
             if tent == 1:
                 raise
             time.sleep(3)
@@ -29,6 +36,13 @@ def hav(a, b, c, d):
     dp, dl = math.radians(c - a), math.radians(d - b)
     return 2 * 6371000 * math.asin(math.sqrt(
         math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2))
+
+
+def parse_coord(q):
+    nums = re.findall(r"-?\d+\.\d+", q)
+    if len(nums) >= 2:
+        return float(nums[0]), float(nums[1])
+    return None
 
 
 def geo(q):
@@ -60,13 +74,14 @@ def fmt_prev(prev):
             eta = ("%dmin%02d" % (m, s2)) if m else ("%ds" % seg)
             placa = v.get("plate") or "?"
             nome = (s.get("routeMnemonic") or s.get("serviceMnemonic") or "")[:28]
-            linhas.append(u"\u2192 %s | %s (%s) chega em %s" % (
+            linhas.append(u"\u2192 %s | %s (%s) em %s" % (
                 s.get("routeCode", "?"), nome, placa, eta))
     return linhas
 
 
 def main():
     modo, q = os.environ["MODO"], os.environ["Q"]
+    log("MODO=%s Q=%s" % (modo, q[:60]))
     if modo == "endereco":
         g = geo(q)
         if not g:
@@ -74,17 +89,26 @@ def main():
             return
         lat, lng = g
     elif modo == "localizacao":
-        lat, lng = [float(x) for x in q.split(",")]
+        g = parse_coord(q)
+        if not g:
+            tg("\u26a0 Coordenada invalida: " + q[:40])
+            return
+        lat, lng = g
     else:
         prev = get("/prediction/stop/" + q)
         linhas = fmt_prev(prev)
         tg("\U0001f4cd Previsao na parada " + q + ":\n" +
-           ("\n".join(linhas[:10]) if linhas else "sem previsao agora."))
+           ("\n".join(linhas[:10]) if linhas else "sem previsao ativa agora."))
         return
+    log("lat=%.6f lng=%.6f" % (lat, lng))
     d = 600 / 111320.0
     stops = get("/stops/viewport", {
         "nelat": lat + d, "nelng": lng + d * 1.4,
         "swlat": lat - d, "swlng": lng - d * 1.4})
+    log("stops: %d" % len(stops) if isinstance(stops, list) else "stops: %s" % str(stops)[:80])
+    if not isinstance(stops, list) or not stops:
+        tg("\u26a0 API nao devolveu paradas (resposta acima no log).")
+        return
     perto = sorted(
         ((s, hav(lat, lng, s["location"]["lat"], s["location"]["lng"]))
          for s in stops if s.get("location") and s.get("mnemonic")),
@@ -97,14 +121,19 @@ def main():
         out.append("\n\u25cf %s  (~%dm)" % (s["mnemonic"][:55], int(d2)))
         try:
             prev = get("/prediction/stop/" + str(s["id"]))
-            for l in fmt_prev(prev)[:4]:
+            log("prev %s: %s" % (s["id"], str(prev)[:160]))
+            ls = fmt_prev(prev)
+            if not ls:
+                out.append("   (sem veiculo ativo agora)")
+            for l in ls[:4]:
                 out.append("   " + l)
-        except Exception:
-            out.append("   (previsao indisponivel agora)")
+        except Exception as e:
+            out.append("   (previsao indisponivel)")
     tg("\n".join(out))
 
 
 try:
     main()
 except Exception as e:
+    log("ERRO: " + repr(e)[:200])
     tg("\U0001f68f falhou: " + str(e)[:90])

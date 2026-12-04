@@ -10,9 +10,10 @@ jobs:
   onibus:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - env:
           TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TG_CHAT: ${{ inputs.chat_id }}
           MODO: ${{ inputs.modo }}
           Q: ${{ inputs.q }}
-        run: echo "ok ${{ inputs.modo }}"
+        run: python3 scripts/sino_onibus.py

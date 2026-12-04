@@ -1,0 +1,48 @@
+name: ENI Estacao
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id: {required: true, type: string}
+      linha: {required: true, type: string}
+      estacao: {required: true, type: string}
+      destino: {required: false, type: string}
+permissions: {contents: read}
+jobs:
+  estacao:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ inputs.chat_id }}
+          LINHA: ${{ inputs.linha }}
+          ESTACAO: ${{ inputs.estacao }}
+          DESTINO: ${{ inputs.destino }}
+        run: |
+          python3 <<'PYEOF'
+          import urllib.request, urllib.parse, json, os
+          HOST="https://fde-proximotrem-prd-hhbqdtdzdyhtgxhr.a01.azurefd.net"
+          KEY="2548d4be3b2d460ca596a8e50c82bec9"
+          H={"Ocp-Apim-Subscription-Key":KEY,"Accept":"application/json","User-Agent":"sino/1.0"}
+          EST={"JSI":"Jardim Silveira","IPV":"Itapevi","JDI":"Jandira","JPR":"Júlio Prestes","SPR":"São Paulo-Morumbi","TTE":"Vila Prudente"}
+          def env(t):
+              urllib.request.urlopen(urllib.request.Request("https://api.telegram.org/bot"+os.environ["TG_TOKEN"]+"/sendMessage",data=json.dumps({"chat_id":os.environ["TG_CHAT"],"text":t,"parse_mode":"HTML"}).encode(),headers={"Content-Type":"application/json"}),timeout=20)
+          linha=os.environ["LINHA"].upper().strip(); est=os.environ["ESTACAO"].upper().strip(); dest=os.environ["DESTINO"].upper().strip() or None
+          url=HOST+"/api/v1/lines/"+urllib.parse.quote(linha)+"/stations/"+urllib.parse.quote(est)+"/next-train"
+          if dest: url+="/"+urllib.parse.quote(dest)
+          try:
+              trens=json.loads(urllib.request.urlopen(urllib.request.Request(url,headers=H),timeout=25).read().decode())
+              nome=EST.get(est,est)
+              if not trens:
+                  env("🚆 "+linha+" · "+nome+": sem previsão no momento.")
+              else:
+                  out=["🚆 <b>"+linha+"</b> · "+nome+" ("+est+") — próximos trens:"]
+                  for t in trens[:4]:
+                      seg=int(t.get("proximo_em") or 0); m,s=divmod(seg,60)
+                      eta=("%dmin%02d"%(m,s)) if m else ("%ds"%seg)
+                      out.append("→ destino "+str(t.get("estacao_destino") or "?")+": "+eta+" (prev "+str(t.get("hora_previsto_chegada") or "--:--")+") vindo de "+str(t.get("estacao_origem_trem") or "?")+(" ["+str(t.get("status"))+"]" if t.get("status") else ""))
+                  env("\n".join(out)); print("OK",len(trens))
+          except urllib.error.HTTPError as e:
+              env("❌ API "+str(e.code)+". Confere linha/estação (ex.: L8 JSI, L7 SPR).")
+          except Exception as e:
+              env("😴 "+str(e)[:110])
+          PYEOF

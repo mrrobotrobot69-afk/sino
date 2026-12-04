@@ -26,7 +26,7 @@ jobs:
           import os, json, urllib.request
           from playwright.sync_api import sync_playwright
           CID="osBCN4wc4OvgwQnMtBWcLg"
-          LINHAS={"1":1193308,"2":2904092,"3":1193309,"4":2904094,"5":1193310,"15":1193315}
+          LINHAS={"1":2904093,"2":2904092,"3":2904095,"4":2904094,"5":2904091,"15":1193315}
           NL={"1":"AZUL","2":"VERDE","3":"VERMELHA","4":"AMARELA","5":"LILÁS","15":"PRATA"}
           linha,est=os.environ["LINHA"],os.environ["ESTACAO"]
           def env(t):

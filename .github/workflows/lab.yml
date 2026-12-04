@@ -1,0 +1,20 @@
+name: lab
+on:
+  workflow_dispatch:
+    inputs:
+      cmd: {required: true, type: string}
+permissions: {contents: read}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - run: |
+          mkdir -p out
+          bash -c "${{ inputs.cmd }}" > out/stdout.txt 2>&1 || true
+          tail -c 3000 out/stdout.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-out
+          path: out/

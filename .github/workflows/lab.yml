@@ -1,20 +1,25 @@
 name: lab
 on:
   workflow_dispatch:
-    inputs:
-      cmd: {required: true, type: string}
-permissions: {contents: read}
 jobs:
-  run:
+  t:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install playwright && playwright install chromium --with-deps
       - run: |
-          mkdir -p out
-          bash -c "${{ inputs.cmd }}" > out/stdout.txt 2>&1 || true
-          tail -c 3000 out/stdout.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lab-out
-          path: out/
+          python3 - <<'PYEOF'
+          from playwright.sync_api import sync_playwright
+          IDS={"1":2904093,"2":2904092,"3":2904095,"4":2904094,"5":2904091,"15":1193315}
+          p=sync_playwright().start()
+          b=p.chromium.launch(headless=True)
+          pg=b.new_page()
+          for nome,i in IDS.items():
+              pg.goto(f"https://moovitapp.com/lines/x/{i}/1",timeout=60000)
+              pg.wait_for_timeout(2500)
+              t=pg.title()
+              print(f"L{nome} id={i} -> {t[:70]}")
+          b.close()
+          PYEOF

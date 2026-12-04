@@ -62,7 +62,8 @@ jobs:
                       r=get("/prediction/stop/"+s["id"])
                       for sv in r.get("services",[]):
                           rc=sv.get("routeCode") or ""
-                          if NUM.lower() in rc.lower() and rc not in matches:
+                          comb=(rc+" "+str(sv.get("serviceMnemonic") or sv.get("routeMnemonic") or "")).lower()
+                          if NUM.lower() in comb and rc not in matches:
                               matches[rc]={"sid":sv.get("serviceId"),"mn":sv.get("serviceMnemonic") or sv.get("routeMnemonic") or ""}
                   except Exception: pass
               if not matches: tg("🚌 Linha %s não apareceu perto de %s."%(NUM,REG)); raise SystemExit

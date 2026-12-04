@@ -1,0 +1,38 @@
+name: ENI Status
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        required: true
+  # schedule:
+  #   - cron: "30 8 * * *"   # 08:30 UTC = 05:30 de Brasília
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TG_CHAT: ${{ inputs.chat_id || secrets.TG_CHAT_ID }}
+    steps:
+      - name: status da malha
+        run: |
+          python3 <<'PYEOF'
+          import urllib.request, json, os
+          HOST="https://fde-proximotrem-prd-hhbqdtdzdyhtgxhr.a01.azurefd.net"
+          KEY="2548d4be3b2d460ca596a8e50c82bec9"
+          H={"Ocp-Apim-Subscription-Key":KEY,"Accept":"application/json"}
+          def get(p):
+              req=urllib.request.Request(HOST+p,headers=H)
+              return json.loads(urllib.request.urlopen(req,timeout=25).read())
+          def tg(t):
+              d=json.dumps({"chat_id":os.environ["TG_CHAT"],"text":t}).encode()
+              urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage",data=d,headers={"Content-Type":"application/json"}),timeout=20)
+          d=get("/api/v1/lines")["Data"]
+          ICON={"OperacaoNormal":"🟢","AtividadeProgramada":"🟡","OperacaoTransitoria":"🔶","VelocidadeReduzida":"🟠","Paralisada":"⏱","InicioOperacaoProgramado":"⏰"}
+          linhas=[]
+          for l in d:
+              ic=ICON.get(l["StatusCode"],"ℹ️")
+              linhas.append(f'{ic} {l["Line"]} — {l["StatusLabel"]}')
+          tg("🧭 Status da malha agora:
+"+"
+".join(linhas))
+          PYEOF

@@ -1,0 +1,37 @@
+name: ENI Malha
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id: {required: true, type: string}
+permissions: {contents: read}
+jobs:
+  malha:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ inputs.chat_id }}
+        run: |
+          python3 <<'PYEOF'
+          import urllib.request, json, os, html
+          API="https://fde-proximotrem-prd-hhbqdtdzdyhtgxhr.a01.azurefd.net/api/v1"
+          KEY="2548d4be3b2d460ca596a8e50c82bec9"
+          H={"Ocp-Apim-Subscription-Key":KEY,"Accept":"application/json","User-Agent":"sino/1.0"}
+          def env(t):
+              urllib.request.urlopen(urllib.request.Request("https://api.telegram.org/bot"+os.environ["TG_TOKEN"]+"/sendMessage",data=json.dumps({"chat_id":os.environ["TG_CHAT"],"text":t,"parse_mode":"HTML"}).encode(),headers={"Content-Type":"application/json"}),timeout=20)
+          def emoji(s):
+              s=(s or "").lower()
+              if "normal" in s: return "🟢"
+              if "reduzida" in s or "lenta" in s or "delays" in s: return "🟡"
+              if "paralis" in s or "encerrada" in s or "suspended" in s: return "🔴"
+              return "⚪"
+          try:
+              l=json.loads(urllib.request.urlopen(urllib.request.Request(API+"/lines",headers=H),timeout=25).read().decode())
+              if isinstance(l,dict): l=l.get("Data") or l.get("lines") or l.get("data") or [l]
+              out=["🚆 <b>MALHA VIA MOBILIDADE</b> — status agora:\n"]
+              for ln in l:
+                  out.append(f'{emoji(str(ln.get("StatusCode") or ""))} <b>{html.escape(str(ln.get("Code") or "?"))}</b> {html.escape(str(ln.get("Line") or ""))[:34]} — {html.escape(str(ln.get("StatusCode") or ""))[:28]}')
+              env("\n".join(out)); print("MALHA_ENVIADA",len(l))
+          except Exception as e:
+              print("ERRO:",repr(e)[:200]); env("😴 falhou: "+str(e)[:110])
+          PYEOF

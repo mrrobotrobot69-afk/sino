@@ -21,11 +21,8 @@ def get(p, params=None, tout=35):
     for tent in range(2):
         try:
             r = urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=tout)
-            body = r.read().decode()
-            log("GET %s -> %d (%db)" % (u[:110], r.status, len(body)))
-            return json.loads(body)
+            return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
-            log("HTTP %d em %s" % (e.code, u[:110]))
             if tent == 1:
                 raise
             time.sleep(3)
@@ -65,18 +62,25 @@ def geo(q):
         return None
 
 
-def fmt_prev(prev):
-    linhas = []
-    for s in prev.get("services", [])[:6]:
-        for v in s.get("vehicles", [])[:2]:
-            seg = int(v.get("prediction") or 0)
-            m, s2 = divmod(seg, 60)
-            eta = ("%dmin%02d" % (m, s2)) if m else ("%ds" % seg)
-            placa = v.get("plate") or "?"
-            nome = (s.get("routeMnemonic") or s.get("serviceMnemonic") or "")[:28]
-            linhas.append(u"\u2192 %s | %s (%s) em %s" % (
-                s.get("routeCode", "?"), nome, placa, eta))
-    return linhas
+def prev_parada(stop_id):
+    try:
+        prev = get("/prediction/stop/" + str(stop_id), tout=30)
+        linhas = []
+        for s in prev.get("services", [])[:5]:
+            seg = None
+            for v in s.get("vehicles", [])[:1]:
+                seg = int(v.get("prediction") or 0)
+            if seg is not None and seg > 0:
+                m, s2 = divmod(seg, 60)
+                eta = ("%dmin%02d" % (m, s2)) if m else ("%ds" % seg)
+                linhas.append("%s %s (%s)" % (
+                    s.get("routeCode", "?"),
+                    (s.get("routeMnemonic") or "")[:26], eta))
+            else:
+                linhas.append(s.get("routeCode", "?"))
+        return linhas
+    except Exception:
+        return []
 
 
 def main():
@@ -91,44 +95,29 @@ def main():
     elif modo == "localizacao":
         g = parse_coord(q)
         if not g:
-            tg("\u26a0 Coordenada invalida: " + q[:40])
+            tg("\u26a0 Coordenada invalida.")
             return
         lat, lng = g
     else:
-        prev = get("/prediction/stop/" + q)
-        linhas = fmt_prev(prev)
-        tg("\U0001f4cd Previsao na parada " + q + ":\n" +
-           ("\n".join(linhas[:10]) if linhas else "sem previsao ativa agora."))
+        tg("\u26a0 Modo invalido.")
         return
-    log("lat=%.6f lng=%.6f" % (lat, lng))
     d = 600 / 111320.0
     stops = get("/stops/viewport", {
         "nelat": lat + d, "nelng": lng + d * 1.4,
         "swlat": lat - d, "swlng": lng - d * 1.4})
-    log("stops: %d" % len(stops) if isinstance(stops, list) else "stops: %s" % str(stops)[:80])
-    if not isinstance(stops, list) or not stops:
-        tg("\u26a0 API nao devolveu paradas (resposta acima no log).")
+    log("stops: %d" % len(stops))
+    if not stops:
+        tg("\u26a0 Nenhuma parada num raio de 600m.")
         return
     perto = sorted(
         ((s, hav(lat, lng, s["location"]["lat"], s["location"]["lng"]))
          for s in stops if s.get("location") and s.get("mnemonic")),
         key=lambda x: x[1])[:5]
-    if not perto:
-        tg("\u26a0 Nenhuma parada num raio de 600m.")
-        return
-    out = ["\U0001f68f Paradas perto de voce:"]
+    out = ["\U0001f68c Paradas perto:"]
     for s, d2 in perto:
-        out.append("\n\u25cf %s  (~%dm)" % (s["mnemonic"][:55], int(d2)))
-        try:
-            prev = get("/prediction/stop/" + str(s["id"]))
-            log("prev %s: %s" % (s["id"], str(prev)[:160]))
-            ls = fmt_prev(prev)
-            if not ls:
-                out.append("   (sem veiculo ativo agora)")
-            for l in ls[:4]:
-                out.append("   " + l)
-        except Exception as e:
-            out.append("   (previsao indisponivel)")
+        out.append("\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:50]))
+        for l in prev_parada(s["id"])[:3]:
+            out.append("    %s" % l)
     tg("\n".join(out))
 
 
@@ -136,4 +125,4 @@ try:
     main()
 except Exception as e:
     log("ERRO: " + repr(e)[:200])
-    tg("\U0001f68f falhou: " + str(e)[:90])
+    tg("\U0001f68c falhou: " + str(e)[:90])

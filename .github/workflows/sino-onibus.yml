@@ -47,7 +47,7 @@ jobs:
                   g=geo(q)
                   if not g: tg("📍 Não achei o endereço."); raise SystemExit
                   lat,lng=g
-              elif modo in ("localizacao","gps"):
+              elif modo=="localizacao":
                   lat,lng=[float(x) for x in q.split(",")]
               else:
                   prev=get("/prediction/stop/"+q);linhas=[]
@@ -59,7 +59,23 @@ jobs:
               d=600/111320.0
               stops=get("/stops/viewport/v2",{"nelat":lat+d,"nelng":lng+d*1.4,"swlat":lat-d,"swlng":lng-d*1.4})
               perto=sorted(((s,hav(lat,lng,s["location"]["lat"],s["location"]["lng"])) for s in stops if s.get("location") and s.get("mnemonic")),key=lambda x:x[1])[:5]
-              tg("🚌 Paradas perto:\n"+"\n".join(f"📍 {int(d2)}m — {s['mnemonic'][:45]}" for s,d2 in perto) if perto else "📍 Nenhuma parada num raio de 600m.")
+              msg=("🚌 Paradas perto:\n"+"\n".join(f"📍 {int(d2)}m — {s['mnemonic'][:45]}" for s,d2 in perto)) if perto else "📍 Nenhuma parada num raio de 600m."
+              estp=[]
+              try:
+                  RAW="https://raw.githubusercontent.com/mrrobotrobot69-afk/sino/main/"
+                  cs=json.loads(urllib.request.urlopen(RAW+"estacoes-coords.json",timeout=10).read().decode())
+                  lm=json.loads(urllib.request.urlopen(RAW+"estacoes.json",timeout=10).read().decode())
+                  nm=json.loads(urllib.request.urlopen(RAW+"estacoes-nomes.json",timeout=10).read().decode())
+                  for cod,ll in cs.items():
+                      dd=hav(lat,lng,ll[0],ll[1])
+                      if dd<400:
+                          estp.append((dd,nm.get(cod,cod),"L8" if cod in lm.get("L8",[]) else "L9",cod))
+                  estp.sort()
+              except Exception as e:
+                  print("estacoes:",e)
+              if estp:
+                  msg+="\n\n🚆 Estações de trem perto:\n"+"\n".join(f"📍 {int(dd)}m — {nn} ({ln}) → /estacao {ln} {cc}" for dd,nn,ln,cc in estp[:4])
+              tg(msg)
           except SystemExit: pass
           except Exception as e: tg("🚌 falhou: "+str(e)[:90])
           PYEOF

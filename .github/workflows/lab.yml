@@ -14,7 +14,12 @@ jobs:
           from playwright.sync_api import sync_playwright
           IDS={"1":2904093,"2":2904092,"3":2904095,"4":2904094,"5":2904091,"15":1193315}
           p=sync_playwright().start()
-          b=p.chromium.launch(headless=True)
+          import os
+    px=os.environ.get("PROXY_URL","")
+    kw={"headless":True}
+
+    if px: kw["proxy"]={"server":px}
+    b=p.chromium.launch(**kw)
           pg=b.new_page()
           for nome,i in IDS.items():
               pg.goto(f"https://moovitapp.com/lines/x/{i}/1",timeout=60000)

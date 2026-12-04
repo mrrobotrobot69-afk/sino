@@ -1,32 +1,21 @@
 name: lab
 on:
   workflow_dispatch:
-    inputs:
-      PROXY_URL: {required: false, default: ""}
 jobs:
   t:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install playwright && playwright install chromium --with-deps
       - run: |
-          python3 <<'PYEOF'
-          import urllib.request, urllib.error
-          TOK="$2a$10$aGN1MBopPjiM/97AzcG28ugrkNejBLKz8sJ/.vJ3RNDRENgyUX1t6"
-          HOSTS=["https://core.cittamobi.com.br","https://abt-api-sptrans.pagmob.com.br"]
-          PATHS=["/api/prod/stops/viewport/v2","/api/v1/stops/viewport","/api/prod/stops/viewport",
-                 "/api/v3/stops/viewport","/core/api/stops/viewport","/api/prod/v3/stops/viewport",
-                 "/api/prod/stops","/api/prod/stops/nearby","/api/prod/stops/viewport/v3",
-                 "/core/api/v1/stops/viewport","/abt/api/stops/viewport","/api/prod/map/stops",
-                 "/api/prod/lines","/actuator/mappings","/health"]
-          qs="?nelat=-23.516&nelng=-46.879&swlat=-23.532&swlng=-46.903"
-          for h in HOSTS:
-              print("HOST",h)
-              for p in PATHS:
-                  req=urllib.request.Request(h+p+qs,headers={"username":TOK,"User-Agent":"okhttp/4.9","Accept":"application/json"})
-                  try:
-                      r=urllib.request.urlopen(req,timeout=15)
-                      print(f"  {r.status} {p}")
-                  except urllib.error.HTTPError as e:
-                      print(f"  {e.code} {p}")
-                  except Exception as e:
-                      print(f"  ERR {p}")
+          python3 - <<'PYEOF'
+          from playwright.sync_api import sync_playwright
+          p=sync_playwright().start()
+          b=p.chromium.launch(headless=True)
+          pg=b.new_page()
+          pg.goto("https://moovitapp.com/lines/x/2904092/1",timeout=60000)
+          pg.wait_for_timeout(4000)
+          print("TITULO:", pg.title()[:90])
+          b.close()
           PYEOF

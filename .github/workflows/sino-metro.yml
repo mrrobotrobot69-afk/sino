@@ -1,0 +1,58 @@
+name: ENI Metro
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id: {required: true, type: string}
+      linha: {required: true, type: string}
+      estacao: {required: true, type: string}
+permissions: {contents: read}
+jobs:
+  metro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          sudo apt-get update -qq >/dev/null 2>&1
+          sudo apt-get install -y -qq python3-pip fonts-liberation >/dev/null 2>&1
+          pip install -q playwright >/dev/null 2>&1
+          python3 -m playwright install chromium --with-deps >/dev/null 2>&1 || python3 -m playwright install chromium >/dev/null 2>&1
+      - env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ inputs.chat_id }}
+          LINHA: ${{ inputs.linha }}
+          ESTACAO: ${{ inputs.estacao }}
+        run: |
+          python3 <<'PYEOF'
+          import os, json, urllib.request
+          from playwright.sync_api import sync_playwright
+          CID="osBCN4wc4OvgwQnMtBWcLg"
+          LINHAS={"1":1193308,"2":2904092,"3":1193309,"4":2904094,"5":1193310,"15":1193315}
+          NL={"1":"AZUL","2":"VERDE","3":"VERMELHA","4":"AMARELA","5":"LILÁS","15":"PRATA"}
+          linha,est=os.environ["LINHA"],os.environ["ESTACAO"]
+          def env(t):
+              urllib.request.urlopen(urllib.request.Request("https://api.telegram.org/bot"+os.environ["TG_TOKEN"]+"/sendMessage",data=json.dumps({"chat_id":os.environ["TG_CHAT"],"text":t[:3800]}).encode(),headers={"Content-Type":"application/json"}),timeout=20)
+          lid=LINHAS.get(linha)
+          if not lid:
+              env("⚠️ linha "+linha+" sem id Moovit mapeado."); raise SystemExit
+          try:
+              with sync_playwright() as p:
+                  b=p.chromium.launch(headless=True,args=["--no-sandbox","--disable-blink-features=AutomationControlled"])
+                  c=b.new_context(user_agent="Mozilla/5.0 (Linux; Android 13; Pixel 7) Chrome/120.0 Mobile Safari/537.36",locale="pt-BR",viewport={"width":412,"height":915})
+                  c.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined});")
+                  pg=c.new_page()
+                  pg.goto("https://moovitapp.com/tripplan/sao_paulo-242/lines/x/%d/1/pt-br?customerId=%s"%(lid,CID),timeout=60000)
+                  pg.wait_for_timeout(12000)
+                  try:
+                      pg.locator("text="+est).last.click(timeout=9000)
+                  except Exception:
+                      pg.evaluate("(n)=>{const e=[...document.querySelectorAll('span,div,a,button')].find(x=>x.textContent.trim().toLowerCase().includes(n.toLowerCase()));if(e)(e.closest('a,button,li')||e).click();}",est)
+                  pg.wait_for_timeout(11000)
+                  txt=pg.evaluate("()=>document.body.innerText")
+                  b.close()
+              i=txt.find("Outros hor")
+              if i<0: i=txt.find("Próximas chegadas")
+              if i>=0: env("🚇 METRÔ "+NL.get(linha,linha)+" · "+est+"\n\n"+txt[i:i+1500].strip()); print("METRO_OK")
+              else: env("⚠️ não abriu a grade de "+est+". Verifica o nome exato (ex.: Paulista - Pernambucanas).")
+          except SystemExit: pass
+          except Exception as e: env("🚇 falhou: "+str(e)[:110])
+          PYEOF

@@ -48,7 +48,7 @@ jobs:
                   if not g: tg("📍 Não achei o endereço."); raise SystemExit
                   lat,lng=g
               elif modo=="localizacao":
-                  lat,lng=[float(x) for x in q.split(",")]
+                  lat,lng=[round(float(x),5) for x in q.split(",")]
               else:
                   prev=get("/prediction/stop/"+q);linhas=[]
                   for s in prev.get("services",[]):

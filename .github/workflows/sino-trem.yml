@@ -1,0 +1,43 @@
+name: ENI Trem
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  trem:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ inputs.chat_id }}
+        run: |
+          python3 <<'PYEOF'
+          import urllib.request, json, os
+          H={"Ocp-Apim-Subscription-Key":"2548d4be3b2d460ca596a8e50c82bec9","User-Agent":"sino/1.0"}
+          API="https://fde-proximotrem-prd-hhbqdtdzdyhtgxhr.a01.azurefd.net/api/v1"
+          def env(t):
+              urllib.request.urlopen(urllib.request.Request("https://api.telegram.org/bot"+os.environ["TG_TOKEN"]+"/sendMessage",data=json.dumps({"chat_id":os.environ["TG_CHAT"],"text":t}).encode(),headers={"Content-Type":"application/json"}),timeout=20)
+          msg="TREM L8-DIAMANTE\n\n"
+          for code,nome in (("JSI","Jardim Silveira"),("IPV","Itapevi")):
+              try:
+                  j=json.loads(urllib.request.urlopen(urllib.request.Request(API+"/lines/L8/stations/"+code+"/next-train",headers=H),timeout=20).read().decode())
+                  t=j.get("Data",j) if isinstance(j,dict) else j
+              except Exception:
+                  t=None
+              if not t:
+                  msg+=nome+": sem previsao no momento\n\n"
+                  continue
+              msg+=nome+":\n"
+              for x in t[:2]:
+                  s=x.get("proximo_em") or 0
+                  msg+="  destino %s: %dmin%02ds (%s) [%s]\n"%(x.get("estacao_destino","?"),int(s)//60,int(s)%60,x.get("hora_previsto_chegada","?"),x.get("status","?"))
+              msg+="\n"
+          try:
+              env(msg.strip())
+          except Exception as e:
+              print("falhou:", e)
+          PYEOF

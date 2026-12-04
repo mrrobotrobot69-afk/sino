@@ -48,8 +48,8 @@ jobs:
                   frota=[{"p":v.get("prefix"),"la":v.get("lat"),"ln":v.get("lng"),"v":v.get("averageSpeed")} for v in r]
                   if not frota: tg("🚌 nenhum veículo ativo nessa linha agora."); raise SystemExit
                   linhas=["🚌 FROTA AO VIVO — %d veículos na rua:"%len(frota)]
-                  for x in frota[:12]: linhas.append("• %s — %s km/h"%(x["p"],x["v"] or 0))
-                  kb=[[{"text":"📍 %s (%s km/h)"%(x["p"],x["v"] or 0),"url":"https://maps.google.com/?q=%s,%s"%(x["la"],x["ln"])}] for x in frota[:8]]
+                  for x in frota[:12]: linhas.append("• %s — %d km/h"%(x["p"],int(x["v"] or 0)))
+                  kb=[[{"text":"📍 %s (%d km/h)"%(x["p"],int(x["v"] or 0)),"url":"https://maps.google.com/?q=%s,%s"%(x["la"],x["ln"])}] for x in frota[:8]]
                   kb.append([{"text":"🔄 Atualizar frota","callback_data":"cln:"+REG}])
                   tg("\n".join(linhas),kb); raise SystemExit
               g=geo(REG) if REG not in ("aqui","-") else None
@@ -62,8 +62,7 @@ jobs:
                       r=get("/prediction/stop/"+s["id"])
                       for sv in r.get("services",[]):
                           rc=sv.get("routeCode") or ""
-                          comb=(rc+" "+str(sv.get("serviceMnemonic") or sv.get("routeMnemonic") or "")).lower()
-                          if NUM.lower() in comb and rc not in matches:
+                          if NUM.lower() in rc.lower() and rc not in matches:
                               matches[rc]={"sid":sv.get("serviceId"),"mn":sv.get("serviceMnemonic") or sv.get("routeMnemonic") or ""}
                   except Exception: pass
               if not matches: tg("🚌 Linha %s não apareceu perto de %s."%(NUM,REG)); raise SystemExit

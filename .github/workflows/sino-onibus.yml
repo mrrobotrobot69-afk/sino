@@ -1,0 +1,65 @@
+name: ENI Onibus
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id: {required: true, type: string}
+      modo: {required: true, type: string}
+      q: {required: true, type: string}
+permissions: {contents: read}
+jobs:
+  onibus:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ inputs.chat_id }}
+          MODO: ${{ inputs.modo }}
+          Q: ${{ inputs.q }}
+        run: |
+          python3 <<'PYEOF'
+          import urllib.request, urllib.parse, json, os, math
+          CORE="https://core.cittamobi.com.br"
+          TOK="$2a$10$aGN1MBopPjiM/97AzcG28ugrkNejBLKz8sJ/.vJ3RNDRENgyUX1t6"
+          H={"User-Agent":"Mozilla/5.0","Accept":"application/json","username":TOK}
+          CHAT=os.environ["TG_CHAT"]
+          def tg(t):
+              urllib.request.urlopen(urllib.request.Request("https://api.telegram.org/bot"+os.environ["TG_TOKEN"]+"/sendMessage",data=json.dumps({"chat_id":CHAT,"text":t}).encode(),headers={"Content-Type":"application/json"}),timeout=15)
+          def get(p,params=None):
+              u=CORE+p+(("?"+urllib.parse.urlencode(params)) if params else "")
+              return json.loads(urllib.request.urlopen(urllib.request.Request(u,headers=H),timeout=25).read().decode())
+          def hav(a,b,c,d):
+              p1,p2=math.radians(a),math.radians(c);dp,dl=math.radians(c-a),math.radians(d-b)
+              return 2*6371000*math.asin(math.sqrt(math.sin(dp/2)**2+math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2))
+          def geo(q):
+              try:
+                  u="https://nominatim.openstreetmap.org/search?"+urllib.parse.urlencode({"q":q+",Brasil","format":"json","limit":1})
+                  j=json.loads(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"sino/1.0"}),timeout=20).read().decode())
+                  if j: return float(j[0]["lat"]),float(j[0]["lon"])
+              except Exception: pass
+              try:
+                  u="https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":q+" Brasil","limit":1})
+                  f=json.loads(urllib.request.urlopen(u,timeout=20).read().decode())["features"][0]
+                  lng,lat=f["geometry"]["coordinates"];return lat,lng
+              except Exception: return None
+          modo,q=os.environ["MODO"],os.environ["Q"]
+          try:
+              if modo=="endereco":
+                  g=geo(q)
+                  if not g: tg("📍 Não achei o endereço."); raise SystemExit
+                  lat,lng=g
+              elif modo=="localizacao":
+                  lat,lng=[float(x) for x in q.split(",")]
+              else:
+                  prev=get("/prediction/stop/"+q);linhas=[]
+                  for s in prev.get("services",[]):
+                      for v in s.get("vehicles",[])[:2]:
+                          seg=v.get("prediction") or 0;m,s2=divmod(int(seg),60)
+                          linhas.append("🚌 %s → %s: %s"%(s.get("routeCode","?"),(s.get("routeMnemonic") or "")[:24],(f"{m}min{s2:02d}" if m else f"{seg}s")))
+                  tg("⏱ Previsão:\n"+("\n".join(linhas[:8]) if linhas else "sem previsão")); raise SystemExit
+              d=600/111320.0
+              stops=get("/stops/viewport/v2",{"nelat":lat+d,"nelng":lng+d*1.4,"swlat":lat-d,"swlng":lng-d*1.4})
+              perto=sorted(((s,hav(lat,lng,s["location"]["lat"],s["location"]["lng"])) for s in stops if s.get("location") and s.get("mnemonic")),key=lambda x:x[1])[:5]
+              tg("🚌 Paradas perto:\n"+"\n".join(f"📍 {int(d2)}m — {s['mnemonic'][:45]}" for s,d2 in perto) if perto else "📍 Nenhuma parada num raio de 600m.")
+          except SystemExit: pass
+          except Exception as e: tg("🚌 falhou: "+str(e)[:90])
+          PYEOF

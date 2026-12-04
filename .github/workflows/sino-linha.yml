@@ -1,0 +1,73 @@
+name: ENI Linha
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id: {required: true, type: string}
+      numero: {required: true, type: string}
+      regiao: {required: true, type: string}
+      modo: {required: true, type: string}
+permissions: {contents: read}
+jobs:
+  linha:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ inputs.chat_id }}
+          NUMERO: ${{ inputs.numero }}
+          REGIAO: ${{ inputs.regiao }}
+          MODO: ${{ inputs.modo }}
+        run: |
+          python3 <<'PYEOF'
+          import urllib.request, urllib.parse, json, os, math
+          CORE="https://core.cittamobi.com.br"
+          TOK="$2a$10$aGN1MBopPjiM/97AzcG28ugrkNejBLKz8sJ/.vJ3RNDRENgyUX1t6"
+          H={"User-Agent":"Mozilla/5.0","Accept":"application/json","username":TOK}
+          CHAT=os.environ["TG_CHAT"];NUM=os.environ["NUMERO"];REG=os.environ["REGIAO"];MODO=os.environ["MODO"]
+          def tg(t,kb=None):
+              b={"chat_id":CHAT,"text":t[:3600]}
+              if kb: b["reply_markup"]={"inline_keyboard":kb}
+              urllib.request.urlopen(urllib.request.Request("https://api.telegram.org/bot"+os.environ["TG_TOKEN"]+"/sendMessage",data=json.dumps(b).encode(),headers={"Content-Type":"application/json"}),timeout=15)
+          def get(p,params=None):
+              u=CORE+p+(("?"+urllib.parse.urlencode(params)) if params else "")
+              return json.loads(urllib.request.urlopen(urllib.request.Request(u,headers=H),timeout=25).read().decode())
+          def geo(q):
+              try:
+                  u="https://nominatim.openstreetmap.org/search?"+urllib.parse.urlencode({"q":q+",Brasil","format":"json","limit":1})
+                  j=json.loads(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"sino/1.0"}),timeout=20).read().decode())
+                  if j: return float(j[0]["lat"]),float(j[0]["lon"])
+              except Exception: pass
+              try:
+                  u="https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":q+" Brasil","limit":1})
+                  f=json.loads(urllib.request.urlopen(u,timeout=20).read().decode())["features"][0]
+                  lng,lat=f["geometry"]["coordinates"];return lat,lng
+              except Exception: return None
+          try:
+              if MODO=="frota":
+                  r=get("/vehicles/service/"+REG)
+                  frota=[{"p":v.get("prefix"),"la":v.get("lat"),"ln":v.get("lng"),"v":v.get("averageSpeed")} for v in r]
+                  if not frota: tg("🚌 nenhum veículo ativo nessa linha agora."); raise SystemExit
+                  linhas=["🚌 FROTA AO VIVO — %d veículos na rua:"%len(frota)]
+                  for x in frota[:12]: linhas.append("• %s — %s km/h"%(x["p"],x["v"] or 0))
+                  kb=[[{"text":"📍 %s (%s km/h)"%(x["p"],x["v"] or 0),"url":"https://maps.google.com/?q=%s,%s"%(x["la"],x["ln"])}] for x in frota[:8]]
+                  kb.append([{"text":"🔄 Atualizar frota","callback_data":"cln:"+REG}])
+                  tg("\n".join(linhas),kb); raise SystemExit
+              g=geo(REG) if REG not in ("aqui","-") else None
+              if not g: tg("📍 não achei a região."); raise SystemExit
+              lat,lng=g;d=600/111320.0
+              stops=get("/stops/viewport/v2",{"nelat":lat+d,"nelng":lng+d*1.4,"swlat":lat-d,"swlng":lng-d*1.4})
+              matches={}
+              for s in stops[:30]:
+                  try:
+                      r=get("/prediction/stop/"+s["id"])
+                      for sv in r.get("services",[]):
+                          rc=sv.get("routeCode") or ""
+                          if NUM.lower() in rc.lower() and rc not in matches:
+                              matches[rc]={"sid":sv.get("serviceId"),"mn":sv.get("serviceMnemonic") or sv.get("routeMnemonic") or ""}
+                  except Exception: pass
+              if not matches: tg("🚌 Linha %s não apareceu perto de %s."%(NUM,REG)); raise SystemExit
+              kb=[[{"text":"🚌 %s — %s (frota ao vivo)"%(rc,str(v["mn"])[:36]),"callback_data":"cln:"+str(v["sid"])}] for rc,v in matches.items()]
+              tg("🚌 Linhas %s em %s — toque pra ver a frota:"%(NUM,REG),kb)
+          except SystemExit: pass
+          except Exception as e: tg("🚌 falhou: "+str(e)[:90])
+          PYEOF

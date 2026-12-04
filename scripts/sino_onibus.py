@@ -1,4 +1,4 @@
-import urllib.request, urllib.parse, json, os, math, time
+import urllib.request, urllib.parse, json, os, math, time, re
 
 CORE = "https://api.cittamobi.com.br/m3p/js"
 H = {"User-Agent": "sino/1.0", "Accept": "application/json"}

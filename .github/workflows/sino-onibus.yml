@@ -63,9 +63,9 @@ jobs:
               estp=[]
               try:
                   RAW="https://raw.githubusercontent.com/mrrobotrobot69-afk/sino/main/"
-                  cs=json.loads(urllib.request.urlopen(RAW+"estacoes-coords.json",timeout=10).read().decode())
-                  lm=json.loads(urllib.request.urlopen(RAW+"estacoes.json",timeout=10).read().decode())
-                  nm=json.loads(urllib.request.urlopen(RAW+"estacoes-nomes.json",timeout=10).read().decode())
+                  cs=json.loads(urllib.request.urlopen(urllib.request.Request(RAW+"estacoes-coords.json",headers={"User-Agent":"sino/1.0"}),timeout=10).read().decode())
+                  lm=json.loads(urllib.request.urlopen(urllib.request.Request(RAW+"estacoes.json",headers={"User-Agent":"sino/1.0"}),timeout=10).read().decode())
+                  nm=json.loads(urllib.request.urlopen(urllib.request.Request(RAW+"estacoes-nomes.json",headers={"User-Agent":"sino/1.0"}),timeout=10).read().decode())
                   for cod,ll in cs.items():
                       dd=hav(lat,lng,ll[0],ll[1])
                       if dd<400:

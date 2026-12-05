@@ -89,7 +89,7 @@ def fmt_previsoes(stop_id):
 def main():
     modo, q = os.environ["MODO"].lower(), os.environ["Q"]
     log("MODO=%s Q=%s" % (modo, q[:60]))
-    if modo in ("previsao", "cmbus"):
+    if modo in ("previsao", "cmbus", "prever"):
         # modo "ao vivo" da parada (toque no botao verde) — q = stopId
         nome = q[:16]
         try:
@@ -135,7 +135,7 @@ def main():
             kb.append([{"text": "\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:40]),
                         "url": "https://maps.google.com/?q=%s,%s" % (loc["lat"], loc["lng"])}])
         kb.append([{"text": "\U0001f7e2 %dm \u2014 %s (ao vivo)" % (int(d2), s["mnemonic"][:36]),
-                    "callback_data": "cmbus:" + str(s["id"])}])
+                    "callback_data": "cbp:" + str(s["id"])}])
     tg("\n".join(out), kb)
     log("fim ok, botoes=%d" % len(kb))
 

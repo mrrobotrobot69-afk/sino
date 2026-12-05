@@ -1,7 +1,8 @@
 import urllib.request, urllib.parse, json, os, math, time, re
 
-CORE = "https://api.cittamobi.com.br/m3p/js"
-H = {"User-Agent": "sino/1.0", "Accept": "application/json"}
+CORE = "https://core.cittamobi.com.br"
+TOK = "$2a$10$aGN1MBopPjiM/97AzcG28ugrkNejBLKz8sJ/.vJ3RNDRENgyUX1t6"
+H = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "username": TOK}
 CHAT = os.environ["TG_CHAT"]
 
 
@@ -19,7 +20,7 @@ def tg(t, kb=None):
         data=d, headers={"Content-Type": "application/json"}), timeout=15)
 
 
-def get(p, params=None, tout=35):
+def get(p, params=None, tout=30):
     u = CORE + p + (("?" + urllib.parse.urlencode(params)) if params else "")
     for tent in range(2):
         try:
@@ -65,7 +66,7 @@ def geo(q):
         return None
 
 
-def linhas_parada(stop_id):
+def previsoes(stop_id):
     try:
         prev = get("/prediction/stop/" + str(stop_id), tout=30)
         res = []
@@ -109,7 +110,7 @@ def main():
             return
         lat, lng = g2
     d = 600 / 111320.0
-    stops = get("/stops/viewport", {
+    stops = get("/stops/viewport/v2", {
         "nelat": lat + d, "nelng": lng + d * 1.4,
         "swlat": lat - d, "swlng": lng - d * 1.4})
     log("stops: %d" % len(stops))
@@ -125,7 +126,7 @@ def main():
     vistos = set()
     for s, d2 in perto:
         out.append("\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:50]))
-        linhas = linhas_parada(s["id"])
+        linhas = previsoes(s["id"])
         if not linhas:
             out.append("    (sem linhas listadas agora)")
         for l in linhas[:4]:

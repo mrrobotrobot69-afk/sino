@@ -71,7 +71,9 @@ def geo(q):
 def fmt_previsoes(stop_id):
     prev = get("/prediction/stop/" + str(stop_id), tout=30)
     linhas = []
+    botoes = []
     for s in prev.get("services", [])[:8]:
+        sid = s.get("serviceId")
         for v in s.get("vehicles", [])[:1]:
             seg = int(v.get("prediction") or 0)
             m, s2 = divmod(seg, 60)
@@ -81,11 +83,17 @@ def fmt_previsoes(stop_id):
                 ex += " \u267f"
             if v.get("climatized"):
                 ex += " \u2744"
-            linhas.append("\U0001f68c %s \u2192 %s %s (%s)%s" % (
+            pref = v.get("prefix")
+            px = (" (%s)" % pref) if pref else ""
+            linhas.append("\U0001f68c %s \u2192 %s %s%s%s" % (
                 s.get("routeCode", "?"),
                 (s.get("routeMnemonic") or "")[:30],
-                eta, v.get("prefix", "?"), ex))
-    return "\n".join(linhas) if linhas else "Sem previsao ativa agora (fora de operacao ou GPS offline). Aperte \U0001f504 pra tentar no pico."
+                eta, px, ex))
+            if sid and len(botoes) < 10:
+                botoes.append([{"text": "\U0001f68c %s \u2014 \U0001f4cd no Maps" % s.get("routeCode", "?"),
+                                "callback_data": "cln:" + str(sid)}])
+    txt = "\n".join(linhas) if linhas else "Sem previsao ativa agora (fora de operacao ou GPS offline). Aperte \U0001f504 pra tentar no pico."
+    return txt, botoes
 
 
 def main():
@@ -102,9 +110,9 @@ def main():
         except Exception:
             pass
         try:
-            txt = "\U0001f68f <b>%s</b>\n\n%s" % (_html.escape(nome[:60]), fmt_previsoes(q))
-        except Exception:
-            txt = "\U0001f68f %s \u2014 sem dados agora." % nome[:40]
+            txt, bts = fmt_previsoes(q)
+        txt = "\U0001f68f <b>%s</b>\n\n%s" % (_html.escape(nome[:60]), txt)
+        kb = [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]] + bts
         tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]], parse_mode="HTML")
         return
     g = parse_coord(q)

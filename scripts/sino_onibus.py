@@ -71,17 +71,24 @@ def linhas_parada(stop_id):
         res = []
         for s in prev.get("services", [])[:6]:
             seg = None
+            prefixo = ""
+            acess = ""
             for v in s.get("vehicles", [])[:1]:
                 seg = int(v.get("prediction") or 0)
+                prefixo = v.get("prefix") or ""
+                if v.get("wheelchair"):
+                    acess += " \u267f"
+                if v.get("climatized"):
+                    acess += " \u2744"
             eta = ""
             if seg is not None and seg > 0:
                 m, s2 = divmod(seg, 60)
-                eta = (" (%dmin%02d)" % (m, s2)) if m else (" (%ds)" % seg)
+                eta = " %dmin%02d" % (m, s2) if m else " %ds" % seg
             res.append({
-                "rc": s.get("routeCode", "?"),
-                "mn": (s.get("routeMnemonic") or s.get("serviceMnemonic") or "")[:30],
+                "rc": s.get("routeCode") or "?",
+                "mn": (s.get("routeMnemonic") or s.get("serviceMnemonic") or "")[:34],
                 "sid": s.get("serviceId"),
-                "eta": eta,
+                "eta": eta, "px": prefixo, "ac": acess,
             })
         return res
     except Exception:
@@ -120,9 +127,11 @@ def main():
         out.append("\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:50]))
         linhas = linhas_parada(s["id"])
         if not linhas:
-            out.append("    (linhas nao listadas agora)")
+            out.append("    (sem linhas listadas agora)")
         for l in linhas[:4]:
-            out.append("    \u21b3 %s %s%s" % (l["rc"], l["mn"], l["eta"]))
+            px = (" (%s)" % l["px"]) if l["px"] else ""
+            out.append("    \u21b3 %s \u2192 %s%s%s%s" % (
+                l["rc"], l["mn"], l["eta"], px, l["ac"]))
             sid = str(l["sid"])
             if sid and sid != "None" and sid not in vistos and len(kb) < 12:
                 vistos.add(sid)

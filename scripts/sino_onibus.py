@@ -84,23 +84,18 @@ def prev_parada(stop_id):
 
 
 def main():
-    modo, q = os.environ["MODO"], os.environ["Q"]
+    modo, q = os.environ["MODO"].lower(), os.environ["Q"]
     log("MODO=%s Q=%s" % (modo, q[:60]))
-    if modo == "endereco":
-        g = geo(q)
-        if not g:
-            tg("\u26a0 Nao achei o endereco.")
-            return
+    g = parse_coord(q)
+    if g:
         lat, lng = g
-    elif modo == "localizacao":
-        g = parse_coord(q)
-        if not g:
-            tg("\u26a0 Coordenada invalida.")
-            return
-        lat, lng = g
+        log("coordenadas no Q -> localizacao")
     else:
-        tg("\u26a0 Modo invalido.")
-        return
+        g2 = geo(q)
+        if not g2:
+            tg("\u26a0 Nao achei: " + q[:40])
+            return
+        lat, lng = g2
     d = 600 / 111320.0
     stops = get("/stops/viewport", {
         "nelat": lat + d, "nelng": lng + d * 1.4,

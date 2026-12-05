@@ -9,8 +9,11 @@ def log(m):
     print(m, flush=True)
 
 
-def tg(t):
-    d = json.dumps({"chat_id": CHAT, "text": t}).encode()
+def tg(t, kb=None):
+    b = {"chat_id": CHAT, "text": t[:3600]}
+    if kb:
+        b["reply_markup"] = {"inline_keyboard": kb}
+    d = json.dumps(b).encode()
     urllib.request.urlopen(urllib.request.Request(
         "https://api.telegram.org/bot" + os.environ["TG_TOKEN"] + "/sendMessage",
         data=d, headers={"Content-Type": "application/json"}), timeout=15)
@@ -62,23 +65,25 @@ def geo(q):
         return None
 
 
-def prev_parada(stop_id):
+def linhas_parada(stop_id):
     try:
         prev = get("/prediction/stop/" + str(stop_id), tout=30)
-        linhas = []
-        for s in prev.get("services", [])[:5]:
+        res = []
+        for s in prev.get("services", [])[:6]:
             seg = None
             for v in s.get("vehicles", [])[:1]:
                 seg = int(v.get("prediction") or 0)
+            eta = ""
             if seg is not None and seg > 0:
                 m, s2 = divmod(seg, 60)
-                eta = ("%dmin%02d" % (m, s2)) if m else ("%ds" % seg)
-                linhas.append("%s %s (%s)" % (
-                    s.get("routeCode", "?"),
-                    (s.get("routeMnemonic") or "")[:26], eta))
-            else:
-                linhas.append(s.get("routeCode", "?"))
-        return linhas
+                eta = (" (%dmin%02d)" % (m, s2)) if m else (" (%ds)" % seg)
+            res.append({
+                "rc": s.get("routeCode", "?"),
+                "mn": (s.get("routeMnemonic") or s.get("serviceMnemonic") or "")[:30],
+                "sid": s.get("serviceId"),
+                "eta": eta,
+            })
+        return res
     except Exception:
         return []
 
@@ -109,11 +114,22 @@ def main():
          for s in stops if s.get("location") and s.get("mnemonic")),
         key=lambda x: x[1])[:5]
     out = ["\U0001f68c Paradas perto:"]
+    kb = []
+    vistos = set()
     for s, d2 in perto:
         out.append("\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:50]))
-        for l in prev_parada(s["id"])[:3]:
-            out.append("    %s" % l)
-    tg("\n".join(out))
+        linhas = linhas_parada(s["id"])
+        if not linhas:
+            out.append("    (linhas nao listadas agora)")
+        for l in linhas[:4]:
+            out.append("    \u21b3 %s %s%s" % (l["rc"], l["mn"], l["eta"]))
+            sid = str(l["sid"])
+            if sid and sid != "None" and sid not in vistos and len(kb) < 12:
+                vistos.add(sid)
+                kb.append([{"text": "\U0001f68c %s \u2014 frota ao vivo" % l["rc"],
+                            "callback_data": "cln:" + sid}])
+    tg("\n".join(out), kb if kb else None)
+    log("fim ok, botoes=%d" % len(kb))
 
 
 try:

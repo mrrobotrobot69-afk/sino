@@ -34,13 +34,6 @@ def get(p, params=None, tout=35):
             time.sleep(3)
 
 
-def hav(a, b, c, d):
-    p1, p2 = math.radians(a), math.radians(c)
-    dp, dl = math.radians(c - a), math.radians(d - b)
-    return 2 * 6371000 * math.asin(math.sqrt(
-        math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2))
-
-
 def geo(q):
     try:
         u = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
@@ -64,18 +57,36 @@ def geo(q):
 def main():
     if MODO == "frota":
         r = get("/vehicles/service/" + REG)
-        if not r:
+        try:
+            it = get("/stops/service/v2/" + REG, tout=40)
+            paradas = it.get("stops", [])
+        except Exception:
+            paradas = []
+        if not r and not paradas:
             tg("\U0001f68c Nenhum veiculo ativo nessa linha agora.")
             return
-        linhas = ["\U0001f68c FROTA AO VIVO \u2014 %d veiculos na rua:" % len(r)]
+        linhas = []
         kb = []
-        for v in r[:12]:
-            vel = v.get("averageSpeed") or 0
-            linhas.append("\u2022 %s (%s km/h)" % (v.get("prefix", "?"), vel))
-            if v.get("lat") and v.get("lng"):
-                kb.append([{"text": "\U0001f4cd %s (%s km/h)" % (v.get("prefix", "?"), vel),
-                            "url": "https://maps.google.com/?q=%s,%s" % (v["lat"], v["lng"])}])
-        kb.append([{"text": "\U0001f504 Atualizar frota", "callback_data": "cln:" + REG}])
+        if r:
+            linhas.append("\U0001f68c FROTA AO VIVO \u2014 %d veiculos na rua:" % len(r))
+            for v in r[:10]:
+                vel = v.get("averageSpeed") or 0
+                linhas.append("\u2022 %s (%s km/h)" % (v.get("prefix", "?"), vel))
+                if v.get("lat") and v.get("lng"):
+                    kb.append([{"text": "\U0001f4cd %s (%s km/h)" % (v.get("prefix", "?"), vel),
+                                "url": "https://maps.google.com/?q=%s,%s" % (v["lat"], v["lng"])}])
+            kb.append([{"text": "\U0001f504 Atualizar frota", "callback_data": "cln:" + REG}])
+        if paradas:
+            linhas.append("\n\U0001f68c ITINERARIO (%d paradas):" % len(paradas))
+            for p in paradas[:8]:
+                linhas.append("  \u2022 %s" % (p.get("mnemonic") or "?")[:48])
+            if len(paradas) > 8:
+                linhas.append("  ... e mais %d" % (len(paradas) - 8))
+            wps = "/".join("%s,%s" % ((p.get("location") or {}).get("lat"), (p.get("location") or {}).get("lng"))
+                           for p in paradas[:9] if p.get("location"))
+            if wps:
+                kb.insert(0, [{"text": "\U0001f5fa Ver rota no Maps",
+                               "url": "https://www.google.com/maps/dir/" + wps}])
         tg("\n".join(linhas), kb)
         return
     g = geo(REG)
@@ -102,7 +113,7 @@ def main():
     if not matches:
         tg("\U0001f68c Linha %s nao apareceu perto de %s." % (NUM, REG))
         return
-    kb = [[{"text": "\U0001f68c %s \u2014 %s (frota ao vivo)" % (rc, str(v["mn"])[:32]),
+    kb = [[{"text": "\U0001f68c %s \u2014 %s (frota + itinerario)" % (rc, str(v["mn"])[:30]),
             "callback_data": "cln:" + str(v["sid"])}] for rc, v in matches.items()]
     tg("\U0001f68c Linhas %s em %s \u2014 toque pra ver a frota:" % (NUM, REG), kb)
 

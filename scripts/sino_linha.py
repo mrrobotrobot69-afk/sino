@@ -86,10 +86,11 @@ def main():
             linhas.append("\U0001f68c FROTA AO VIVO (GPS %s): nenhum veiculo na rua agora." % agora)
         if paradas:
             linhas.append("\n\U0001f68c ITINERARIO (%d paradas):" % len(paradas))
-            for p in paradas[:8]:
-                linhas.append("  \u2022 %s" % (p.get("mnemonic") or "?")[:48])
-            if len(paradas) > 8:
-                linhas.append("  ... e mais %d" % (len(paradas) - 8))
+            for p in paradas:
+                linhas.append("  \u2022 %s" % (p.get("mnemonic") or "?")[:70])
+            while len("\n".join(linhas)) > 3500 and len(linhas) > 3:
+                removida = linhas.pop(-2)
+                linhas.insert(-1, "  ... (%d paradas restantes)" % (len(paradas) - (len(linhas) - 2)))
             wps = "/".join("%s,%s" % ((p.get("location") or {}).get("lat"), (p.get("location") or {}).get("lng"))
                            for p in paradas[:9] if p.get("location"))
             if wps:

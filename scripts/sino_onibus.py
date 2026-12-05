@@ -10,8 +10,10 @@ def log(m):
     print(m, flush=True)
 
 
-def tg(t, kb=None):
+def tg(t, kb=None, parse_mode=None):
     b = {"chat_id": CHAT, "text": t[:3600]}
+    if parse_mode:
+        b["parse_mode"] = parse_mode
     if kb:
         b["reply_markup"] = {"inline_keyboard": kb}
     d = json.dumps(b).encode()
@@ -91,16 +93,19 @@ def main():
     log("MODO=%s Q=%s" % (modo, q[:60]))
     if modo in ("previsao", "cmbus", "prever"):
         # modo "ao vivo" da parada (toque no botao verde) — q = stopId
-        nome = q[:16]
+        import html as _html
+        nome = "Parada " + q[:8]
         try:
-            prev = get("/prediction/stop/" + q, tout=30)
-            for s in prev.get("services", [])[:1]:
-                for v in s.get("vehicles", [])[:1]:
-                    pass
-            txt = "\U0001f68f <b>Parada</b>\n" + fmt_previsoes(q)
+            det = get("/stop/" + q, tout=25)
+            if det.get("mnemonic"):
+                nome = det["mnemonic"]
         except Exception:
-            txt = "\U0001f68f Parada " + q[:14] + " \u2014 sem dados agora."
-        tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]])
+            pass
+        try:
+            txt = "\U0001f68f <b>%s</b>\n\n%s" % (_html.escape(nome[:60]), fmt_previsoes(q))
+        except Exception:
+            txt = "\U0001f68f %s \u2014 sem dados agora." % nome[:40]
+        tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]], parse_mode="HTML")
         return
     g = parse_coord(q)
     if g:

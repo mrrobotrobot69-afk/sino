@@ -100,7 +100,7 @@ def main():
             txt = "\U0001f68f <b>Parada</b>\n" + fmt_previsoes(q)
         except Exception:
             txt = "\U0001f68f Parada " + q[:14] + " \u2014 sem dados agora."
-        tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cmbus:" + q}]])
+        tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]])
         return
     g = parse_coord(q)
     if g:

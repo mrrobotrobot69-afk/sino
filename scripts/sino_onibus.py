@@ -66,39 +66,42 @@ def geo(q):
         return None
 
 
-def previsoes(stop_id):
-    try:
-        prev = get("/prediction/stop/" + str(stop_id), tout=30)
-        res = []
-        for s in prev.get("services", [])[:6]:
-            seg = None
-            prefixo = ""
-            acess = ""
-            for v in s.get("vehicles", [])[:1]:
-                seg = int(v.get("prediction") or 0)
-                prefixo = v.get("prefix") or ""
-                if v.get("wheelchair"):
-                    acess += " \u267f"
-                if v.get("climatized"):
-                    acess += " \u2744"
-            eta = ""
-            if seg is not None and seg > 0:
-                m, s2 = divmod(seg, 60)
-                eta = " %dmin%02d" % (m, s2) if m else " %ds" % seg
-            res.append({
-                "rc": s.get("routeCode") or "?",
-                "mn": (s.get("routeMnemonic") or s.get("serviceMnemonic") or "")[:34],
-                "sid": s.get("serviceId"),
-                "eta": eta, "px": prefixo, "ac": acess,
-            })
-        return res
-    except Exception:
-        return []
+def fmt_previsoes(stop_id):
+    prev = get("/prediction/stop/" + str(stop_id), tout=30)
+    linhas = []
+    for s in prev.get("services", [])[:8]:
+        for v in s.get("vehicles", [])[:1]:
+            seg = int(v.get("prediction") or 0)
+            m, s2 = divmod(seg, 60)
+            eta = ("%dmin%02d" % (m, s2)) if m else ("%ds" % seg)
+            ex = ""
+            if v.get("wheelchair"):
+                ex += " \u267f"
+            if v.get("climatized"):
+                ex += " \u2744"
+            linhas.append("\U0001f68c %s \u2192 %s %s (%s)%s" % (
+                s.get("routeCode", "?"),
+                (s.get("routeMnemonic") or "")[:30],
+                eta, v.get("prefix", "?"), ex))
+    return "\n".join(linhas) if linhas else "Sem previsao ativa agora (fora de operacao ou GPS offline). Aperte \U0001f504 pra tentar no pico."
 
 
 def main():
     modo, q = os.environ["MODO"].lower(), os.environ["Q"]
     log("MODO=%s Q=%s" % (modo, q[:60]))
+    if modo in ("previsao", "cmbus"):
+        # modo "ao vivo" da parada (toque no botao verde) — q = stopId
+        nome = q[:16]
+        try:
+            prev = get("/prediction/stop/" + q, tout=30)
+            for s in prev.get("services", [])[:1]:
+                for v in s.get("vehicles", [])[:1]:
+                    pass
+            txt = "\U0001f68f <b>Parada</b>\n" + fmt_previsoes(q)
+        except Exception:
+            txt = "\U0001f68f Parada " + q[:14] + " \u2014 sem dados agora."
+        tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cmbus:" + q}]])
+        return
     g = parse_coord(q)
     if g:
         lat, lng = g
@@ -122,7 +125,8 @@ def main():
          for s in stops if s.get("location") and s.get("mnemonic")),
         key=lambda x: x[1])[:5]
     out = ["\U0001f68c Paradas perto:"]
-    kb = []
+    kb = [[{"text": "\U0001f9cd voce esta aqui",
+            "url": "https://maps.google.com/?q=%s,%s" % (lat, lng)}]]
     vistos = set()
     for s, d2 in perto:
         out.append("\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:50]))
@@ -130,19 +134,9 @@ def main():
         if loc.get("lat") and loc.get("lng"):
             kb.append([{"text": "\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:40]),
                         "url": "https://maps.google.com/?q=%s,%s" % (loc["lat"], loc["lng"])}])
-        linhas = previsoes(s["id"])
-        if not linhas:
-            out.append("    (sem linhas listadas agora)")
-        for l in linhas[:4]:
-            px = (" (%s)" % l["px"]) if l["px"] else ""
-            out.append("    \u21b3 %s \u2192 %s%s%s%s" % (
-                l["rc"], l["mn"], l["eta"], px, l["ac"]))
-            sid = str(l["sid"])
-            if sid and sid != "None" and sid not in vistos and len(kb) < 20:
-                vistos.add(sid)
-                kb.append([{"text": "\U0001f68c %s \u2014 frota ao vivo" % l["rc"],
-                            "callback_data": "cln:" + sid}])
-    tg("\n".join(out), kb if kb else None)
+        kb.append([{"text": "\U0001f7e2 %dm \u2014 %s (ao vivo)" % (int(d2), s["mnemonic"][:36]),
+                    "callback_data": "cmbus:" + str(s["id"])}])
+    tg("\n".join(out), kb)
     log("fim ok, botoes=%d" % len(kb))
 
 

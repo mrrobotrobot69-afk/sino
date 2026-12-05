@@ -1,7 +1,8 @@
 import urllib.request, urllib.parse, json, os, math, time
 
-CORE = "https://api.cittamobi.com.br/m3p/js"
-H = {"User-Agent": "sino/1.0", "Accept": "application/json"}
+CORE = "https://core.cittamobi.com.br"
+TOK = "$2a$10$aGN1MBopPjiM/97AzcG28ugrkNejBLKz8sJ/.vJ3RNDRENgyUX1t6"
+H = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "username": TOK}
 CHAT = os.environ["TG_CHAT"]
 NUM = os.environ["NUM"]
 REG = os.environ["REG"]
@@ -22,7 +23,7 @@ def tg(t, kb=None):
         data=d, headers={"Content-Type": "application/json"}), timeout=15)
 
 
-def get(p, params=None, tout=35):
+def get(p, params=None, tout=30):
     u = CORE + p + (("?" + urllib.parse.urlencode(params)) if params else "")
     for tent in range(2):
         try:
@@ -71,11 +72,18 @@ def main():
             linhas.append("\U0001f68c FROTA AO VIVO \u2014 %d veiculos na rua:" % len(r))
             for v in r[:10]:
                 vel = v.get("averageSpeed") or 0
-                linhas.append("\u2022 %s (%s km/h)" % (v.get("prefix", "?"), vel))
-                if v.get("lat") and v.get("lng"):
-                    kb.append([{"text": "\U0001f4cd %s (%s km/h)" % (v.get("prefix", "?"), vel),
-                                "url": "https://maps.google.com/?q=%s,%s" % (v["lat"], v["lng"])}])
+                pref = v.get("prefix", "?")
+                lat = v.get("lat") or v.get("latitude")
+                lng = v.get("lng") or v.get("longitude")
+                linhas.append("\u2022 %s (%s km/h)" % (pref, vel))
+                if lat and lng:
+                    kb.append([{"text": "\U0001f4cd %s (%s km/h)" % (pref, vel),
+                                "url": "https://maps.google.com/?q=%s,%s" % (lat, lng)}])
             kb.append([{"text": "\U0001f504 Atualizar frota", "callback_data": "cln:" + REG}])
+        else:
+            import datetime
+            agora = datetime.datetime.now().strftime("%H:%M")
+            linhas.append("\U0001f68c FROTA AO VIVO (GPS %s): nenhum veiculo na rua agora." % agora)
         if paradas:
             linhas.append("\n\U0001f68c ITINERARIO (%d paradas):" % len(paradas))
             for p in paradas[:8]:
@@ -95,7 +103,7 @@ def main():
         return
     lat, lng = g
     d = 1200 / 111320.0
-    stops = get("/stops/viewport", {
+    stops = get("/stops/viewport/v2", {
         "nelat": lat + d, "nelng": lng + d * 1.4,
         "swlat": lat - d, "swlng": lng - d * 1.4})
     log("stops: %d" % len(stops))

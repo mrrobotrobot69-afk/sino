@@ -83,13 +83,13 @@ def main():
         tg("\u26a0 Nao achei a regiao.")
         return
     lat, lng = g
-    d = 700 / 111320.0
+    d = 1200 / 111320.0
     stops = get("/stops/viewport", {
         "nelat": lat + d, "nelng": lng + d * 1.4,
         "swlat": lat - d, "swlng": lng - d * 1.4})
     log("stops: %d" % len(stops))
     matches = {}
-    for s in stops[:25]:
+    for s in stops[:60]:
         try:
             prev = get("/prediction/stop/" + str(s["id"]), tout=30)
             for sv in prev.get("services", []):

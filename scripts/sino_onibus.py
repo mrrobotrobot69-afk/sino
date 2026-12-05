@@ -126,6 +126,10 @@ def main():
     vistos = set()
     for s, d2 in perto:
         out.append("\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:50]))
+        loc = s.get("location") or {}
+        if loc.get("lat") and loc.get("lng"):
+            kb.append([{"text": "\U0001f4cd %dm \u2014 %s" % (int(d2), s["mnemonic"][:40]),
+                        "url": "https://maps.google.com/?q=%s,%s" % (loc["lat"], loc["lng"])}])
         linhas = previsoes(s["id"])
         if not linhas:
             out.append("    (sem linhas listadas agora)")
@@ -134,7 +138,7 @@ def main():
             out.append("    \u21b3 %s \u2192 %s%s%s%s" % (
                 l["rc"], l["mn"], l["eta"], px, l["ac"]))
             sid = str(l["sid"])
-            if sid and sid != "None" and sid not in vistos and len(kb) < 12:
+            if sid and sid != "None" and sid not in vistos and len(kb) < 20:
                 vistos.add(sid)
                 kb.append([{"text": "\U0001f68c %s \u2014 frota ao vivo" % l["rc"],
                             "callback_data": "cln:" + sid}])

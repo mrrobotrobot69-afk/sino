@@ -100,7 +100,6 @@ def main():
     modo, q = os.environ["MODO"].lower(), os.environ["Q"]
     log("MODO=%s Q=%s" % (modo, q[:60]))
     if modo in ("previsao", "cmbus", "prever"):
-        # modo "ao vivo" da parada (toque no botao verde) — q = stopId
         import html as _html
         nome = "Parada " + q[:8]
         try:
@@ -110,10 +109,13 @@ def main():
         except Exception:
             pass
         try:
-            txt, bts = fmt_previsoes(q)
-        txt = "\U0001f68f <b>%s</b>\n\n%s" % (_html.escape(nome[:60]), txt)
+            corpo, bts = fmt_previsoes(q)
+            txt = "\U0001f68f <b>%s</b>\n\n%s" % (_html.escape(nome[:60]), corpo)
+        except Exception:
+            txt = "\U0001f68f %s \u2014 sem dados agora." % nome[:40]
+            bts = []
         kb = [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]] + bts
-        tg(txt, [[{"text": "\U0001f504 Atualizar", "callback_data": "cbp:" + q}]], parse_mode="HTML")
+        tg(txt, kb, parse_mode="HTML")
         return
     g = parse_coord(q)
     if g:

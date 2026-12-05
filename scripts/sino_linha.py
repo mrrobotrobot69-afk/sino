@@ -71,7 +71,7 @@ def main():
         if r:
             linhas.append("\U0001f68c FROTA AO VIVO \u2014 %d veiculos na rua:" % len(r))
             for v in r[:10]:
-                vel = v.get("averageSpeed") or 0
+                vel = round(float(v.get("averageSpeed") or 0))
                 pref = v.get("prefix", "?")
                 lat = v.get("lat") or v.get("latitude")
                 lng = v.get("lng") or v.get("longitude")

@@ -99,7 +99,7 @@ def main():
         return
     g = geo(REG)
     if not g:
-        tg("\u26a0 Nao achei a regiao.")
+        tg("ca\u00e7ando a linha %s...\n(use com a localiza\u00e7\u00e3o \U0001f4cd pra regiao)" % NUM)
         return
     lat, lng = g
     d = 1200 / 111320.0
